@@ -26,6 +26,21 @@ import {
   type CommunicationSnapshotResult,
 } from './communication-source';
 import {
+  COMPONENT_SURFACE_LABELS,
+  COMPONENT_SURFACE_TITLES,
+  createBrowserDesktopHostFallback,
+  exitApplication,
+  fetchSharedDesktopState,
+  getDesktopHostDiagnostics,
+  publishSharedState,
+  readSharedCommSelection,
+  reapplyDesktopLayer,
+  setComponentVisibility,
+  setDesktopMode,
+  subscribeSharedState,
+  type DesktopHostDiagnosticsSnapshot,
+} from './desktop-host';
+import {
   canPlaceItem,
   createDefaultWorkspaceState,
   cycleItemSize,
@@ -44,6 +59,7 @@ import {
   readTheme,
   resolveMaterial,
   saveTheme,
+  subscribeThemeStorage,
   type ThemePaletteId,
   type ThemeSelection,
   type ThemeTint,
@@ -169,30 +185,58 @@ export default function App() {
   const [faultInjected, setFaultInjected] = useState(false);
   const [banner, setBanner] = useState<BannerState | null>({
     kind: 'info',
-    text: 'Workbench initialized.',
+    text: '工作台已就绪。',
   });
+
+  const [hostDiag, setHostDiag] = useState<DesktopHostDiagnosticsSnapshot>(() =>
+    createBrowserDesktopHostFallback(),
+  );
+  const [hostBusy, setHostBusy] = useState(false);
 
   const commTransport = useMemo(() => createDefaultCommunicationTransport(), []);
   const [commResult, setCommResult] = useState<CommunicationSnapshotResult>(() =>
     createInitialOfflineResult(),
   );
   const [commLoading, setCommLoading] = useState(false);
-  const [selectedCommTask, setSelectedCommTask] = useState<CommunicationSelection | null>(null);
+  const [selectedCommTask, setSelectedCommTask] = useState<CommunicationSelection | null>(() =>
+    readSharedCommSelection(),
+  );
+  const selectedCommTaskRef = useRef<CommunicationSelection | null>(selectedCommTask);
+  selectedCommTaskRef.current = selectedCommTask;
 
-  const refreshCommunication = useCallback(async () => {
-    setCommLoading(true);
-    try {
-      const next = await commTransport.read();
-      const options = deriveTaskOptions(next.snapshot);
-      setCommResult(next);
-      setSelectedCommTask((prev) => reconcileSelection(options, prev));
-    } finally {
-      setCommLoading(false);
-    }
-  }, [commTransport]);
+  const refreshCommunication = useCallback(
+    async (broadcast = false) => {
+      setCommLoading(true);
+      try {
+        const next = await commTransport.read();
+        const options = deriveTaskOptions(next.snapshot);
+        const reconciled = reconcileSelection(options, selectedCommTaskRef.current);
+        setCommResult(next);
+        setSelectedCommTask(reconciled);
+        if (broadcast) {
+          void publishSharedState({
+            sourceSurface: 'config',
+            selectedCommTask: reconciled,
+            commRefreshTick: Date.now(),
+          });
+        }
+      } finally {
+        setCommLoading(false);
+      }
+    },
+    [commTransport],
+  );
+
+  const handleSelectCommTask = useCallback((selection: CommunicationSelection | null) => {
+    setSelectedCommTask(selection);
+    void publishSharedState({
+      sourceSurface: 'config',
+      selectedCommTask: selection,
+    });
+  }, []);
 
   useEffect(() => {
-    void refreshCommunication();
+    void refreshCommunication(false);
   }, [refreshCommunication]);
 
   const commTaskOptions = useMemo(
@@ -278,6 +322,10 @@ export default function App() {
     } else {
       setThemeNotice(null);
     }
+    void publishSharedState({
+      sourceSurface: 'config',
+      theme: saved.theme,
+    });
   }, []);
 
   const handleSelectPalette = useCallback(
@@ -329,7 +377,8 @@ export default function App() {
         setSelectedHotkey(fresh.hotkey);
         setBanner({
           kind: 'info',
-          text: `${label}: no prior state; loaded default rev ${fresh.revision}.`,
+          text: '未找到历史布局，已加载默认工作区。',
+          detail: `${label}: no prior state; loaded default rev ${fresh.revision}.`,
         });
         return;
       }
@@ -341,7 +390,7 @@ export default function App() {
         text:
           offlineCount > 0
             ? `已恢复工作区，保留了 ${offlineCount} 个离线占位项。`
-            : `${label}: restored rev ${res.value.revision}.`,
+            : '工作区已恢复。',
         detail: `${label}: restored rev ${res.value.revision}${
           offlineCount > 0 ? ` (${offlineCount} offline slot(s) preserved)` : ''
         }.`,
@@ -350,10 +399,45 @@ export default function App() {
     [store],
   );
 
+  const refreshHostDiagnostics = useCallback(async () => {
+    const diag = await getDesktopHostDiagnostics();
+    setHostDiag(diag);
+  }, []);
+
   useEffect(() => {
     void loadFromStore('Startup');
     void refreshDiagnostics();
-  }, [loadFromStore, refreshDiagnostics]);
+    void refreshHostDiagnostics();
+    void fetchSharedDesktopState().then((snapshot) => {
+      if (!snapshot) return;
+      if (snapshot.theme) {
+        setTheme(snapshot.theme);
+      }
+      if (snapshot.selectedCommTaskSet) {
+        setSelectedCommTask(snapshot.selectedCommTask);
+      }
+    });
+  }, [loadFromStore, refreshDiagnostics, refreshHostDiagnostics]);
+
+  useEffect(() => {
+    const unsubTheme = subscribeThemeStorage((nextTheme) => {
+      setTheme(nextTheme);
+    });
+    const unsubShared = subscribeSharedState('config', {
+      onTheme: (nextTheme) => setTheme(nextTheme),
+      onSelectedCommTask: (nextSel) => setSelectedCommTask(nextSel),
+      onWorkspaceRevision: () => {
+        void loadFromStore('Synced');
+      },
+      onCommRefreshTick: () => {
+        void refreshCommunication(false);
+      },
+    });
+    return () => {
+      unsubTheme();
+      unsubShared();
+    };
+  }, [loadFromStore, refreshCommunication]);
 
   const commitCandidate = useCallback(
     async (candidate: WorkspaceState, successText: string) => {
@@ -366,9 +450,14 @@ export default function App() {
           detail: outcome.error ?? 'Save failed; rolled back.',
         });
       } else {
+        void publishSharedState({
+          sourceSurface: 'config',
+          workspaceRevision: outcome.committed.revision,
+        });
         setBanner({
           kind: 'info',
-          text: `${successText} (rev ${outcome.committed.revision})`,
+          text: '布局已保存。',
+          detail: `${successText} (rev ${outcome.committed.revision})`,
         });
       }
     },
@@ -426,7 +515,8 @@ export default function App() {
         setDragState(null);
         setBanner({
           kind: 'info',
-          text: 'Drag cancelled via Escape (zero side effects).',
+          text: '已取消拖动，位置未更改。',
+          detail: 'Drag cancelled via Escape (zero side effects).',
         });
       }
     };
@@ -523,7 +613,7 @@ export default function App() {
         const receipt = await invokeNamedCommand(command);
         setReceipts((prev) => [receipt, ...prev].slice(0, 8));
         if (command === 'MAL_REFRESH' || command === 'MAL_PING') {
-          await refreshCommunication();
+          await refreshCommunication(true);
         }
       } catch (err) {
         setBanner({
@@ -627,6 +717,67 @@ export default function App() {
     }
   }, []);
 
+  const handleToggleDesktopMode = useCallback(async () => {
+    setHostBusy(true);
+    try {
+      const next = await setDesktopMode(!hostDiag.desktopModeEnabled);
+      setHostDiag(next);
+      if (next.fallbackActive && next.fallbackReason) {
+        setBanner({
+          kind: 'warn',
+          text: next.fallbackReason,
+          detail: `Desktop host fallback: zOrder=${next.zOrderStatus}, detail=${next.zOrderDetail}`,
+        });
+      } else if (next.desktopModeEnabled) {
+        void publishSharedState({
+          sourceSurface: 'config',
+          theme,
+          selectedCommTask,
+          workspaceRevision: workspaceRef.current.revision,
+        });
+      }
+    } finally {
+      setHostBusy(false);
+    }
+  }, [hostDiag.desktopModeEnabled, selectedCommTask, theme]);
+
+  const handleToggleComponentWindow = useCallback(
+    async (label: (typeof COMPONENT_SURFACE_LABELS)[number], visible: boolean) => {
+      setHostBusy(true);
+      try {
+        const next = await setComponentVisibility(label, visible);
+        setHostDiag(next);
+        if (next.fallbackActive && next.fallbackReason) {
+          setBanner({
+            kind: 'warn',
+            text: next.fallbackReason,
+            detail: `Component visibility fallback (${label}): ${next.zOrderDetail}`,
+          });
+        } else if (visible) {
+          void publishSharedState({
+            sourceSurface: 'config',
+            theme,
+            selectedCommTask,
+            workspaceRevision: workspaceRef.current.revision,
+          });
+        }
+      } finally {
+        setHostBusy(false);
+      }
+    },
+    [selectedCommTask, theme],
+  );
+
+  const handleReapplyDesktopLayer = useCallback(async () => {
+    setHostBusy(true);
+    try {
+      const next = await reapplyDesktopLayer();
+      setHostDiag(next);
+    } finally {
+      setHostBusy(false);
+    }
+  }, []);
+
   const ownership = useMemo(() => validateUniqueOwnership(workspace), [workspace]);
   const dockItems = useMemo(
     () => workspace.items.filter((item) => item.ownerId === 'dock'),
@@ -674,7 +825,7 @@ export default function App() {
           )}
         </div>
 
-        <nav className="wb-scene-tabs" aria-label="Scenes">
+        <nav className="wb-scene-tabs" aria-label="场景">
           {(['scene-1', 'scene-2'] as const).map((sceneId) => (
             <button
               key={sceneId}
@@ -682,7 +833,7 @@ export default function App() {
               className={`wb-tab ${workspace.activeScene === sceneId ? 'is-active' : ''}`}
               onClick={() => handleSwitchScene(sceneId)}
             >
-              {sceneId === 'scene-1' ? 'Scene 1' : 'Scene 2'}
+              {sceneId === 'scene-1' ? '场景 1' : '场景 2'}
             </button>
           ))}
         </nav>
@@ -773,8 +924,8 @@ export default function App() {
             loading={commLoading}
             taskOptions={commTaskOptions}
             selectedTask={selectedCommTask}
-            onSelectTask={setSelectedCommTask}
-            onRefresh={() => void refreshCommunication()}
+            onSelectTask={handleSelectCommTask}
+            onRefresh={() => void refreshCommunication(true)}
           />
         </div>
 
@@ -783,7 +934,7 @@ export default function App() {
             eventSet={commEventSet}
             sourceStatus={commResult.status}
             loading={commLoading}
-            onRefresh={() => void refreshCommunication()}
+            onRefresh={() => void refreshCommunication(true)}
             onOpenWorkspace={handleFocusCommWorkspace}
           />
           {engineeringMode && (
@@ -834,7 +985,9 @@ export default function App() {
                       onClick={() => handleSelectTint(tint)}
                     >
                       <span>{THEME_TINT_LABELS[tint]}</span>
-                      <span className="wb-theme-strength">{THEME_TINT_STRENGTH[tint]}</span>
+                      {engineeringMode && (
+                        <span className="wb-theme-strength">{THEME_TINT_STRENGTH[tint]}</span>
+                      )}
                     </button>
                   );
                 })}
@@ -848,10 +1001,96 @@ export default function App() {
             )}
           </section>
 
+          <section className="wb-panel wb-desktop-host-panel" aria-label="桌面组件窗口设置">
+            <h3>桌面组件窗口</h3>
+            <p className="wb-meta">
+              {hostDiag.desktopModeEnabled
+                ? '独立桌面组件已开启（非置顶，正常应用窗口保持在上方）。'
+                : hostDiag.fallbackActive
+                  ? hostDiag.fallbackReason ?? '当前处于主窗口安全模式。'
+                  : '独立桌面组件未开启，仅在当前主窗口运行。'}
+            </p>
+            <div className="wb-btn-wrap">
+              <button
+                type="button"
+                className={`wb-btn ${hostDiag.desktopModeEnabled ? 'is-active' : ''}`}
+                disabled={hostBusy || !isTauriRuntime()}
+                onClick={() => void handleToggleDesktopMode()}
+              >
+                {hostDiag.desktopModeEnabled ? '关闭桌面组件' : '开启桌面组件'}
+              </button>
+              {hostDiag.desktopModeEnabled && (
+                <button
+                  type="button"
+                  className="wb-btn"
+                  disabled={hostBusy}
+                  onClick={() => void handleReapplyDesktopLayer()}
+                >
+                  重新对齐层级
+                </button>
+              )}
+              {isTauriRuntime() && (
+                <button
+                  type="button"
+                  className="wb-btn"
+                  onClick={() => void exitApplication()}
+                >
+                  退出应用
+                </button>
+              )}
+            </div>
+
+            {isTauriRuntime() && (
+              <div className="wb-theme-options" role="group" aria-label="组件窗口开关">
+                {COMPONENT_SURFACE_LABELS.map((label) => {
+                  const winDiag = hostDiag.windows.find((w) => w.label === label);
+                  const visible = winDiag?.visible ?? false;
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      className={`wb-theme-chip ${visible ? 'is-selected' : ''}`}
+                      aria-pressed={visible}
+                      disabled={hostBusy}
+                      onClick={() => void handleToggleComponentWindow(label, !visible)}
+                    >
+                      <span>{COMPONENT_SURFACE_TITLES[label]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
           {engineeringMode && (
             <details className="wb-panel wb-engineering-disclosure">
               <summary className="wb-engineering-summary">工程诊断与热键设置</summary>
               <section className="wb-engineering-body" aria-label="Windows Hotkey and IME Diagnostics">
+                <h3>Desktop Host Diagnostics</h3>
+                <dl className="wb-diag-grid">
+                  <dt>Desktop Host</dt>
+                  <dd>
+                    {hostDiag.desktopHost.found
+                      ? `${hostDiag.desktopHost.hostClass} (${hostDiag.desktopHost.hwndHex}) verified=${String(hostDiag.desktopHost.processVerified)}`
+                      : `UNKNOWN (${hostDiag.desktopHost.detail})`}
+                  </dd>
+                  <dt>Z-Order</dt>
+                  <dd>
+                    {hostDiag.zOrderStatus} ({hostDiag.zOrderDetail})
+                  </dd>
+                  <dt>Physical Proof</dt>
+                  <dd>UNKNOWN (DWM/style probes do not prove physical hit-test, blur, focus, or multi-DPI)</dd>
+                </dl>
+                {hostDiag.windows.length > 0 && (
+                  <ul className="wb-receipt-log">
+                    {hostDiag.windows.map((w) => (
+                      <li key={w.label}>
+                        {w.label}: visible={String(w.visible)}, hwnd={w.hwndHex}, dpi={w.dpiScale.toFixed(2)}, bounds={w.bounds.width}x{w.bounds.height}@{w.bounds.x},{w.bounds.y}, dwm={w.dwm.mode} ({w.dwm.hresultHex}), hit={w.hitBoundary.state}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
                 <h3>Hotkey, Focus & IME Probe</h3>
                 <div className="wb-hotkey-row">
                   <select

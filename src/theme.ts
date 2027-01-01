@@ -1,6 +1,11 @@
 export type ThemePaletteId = '01' | '02' | '04' | '05' | '07';
 export type ThemeTint = 'light' | 'standard';
 export type ThemeMaterialMode = 'solid' | 'tinted' | 'high-contrast';
+export type ThemeContrastBasis =
+  | 'solid-surface'
+  | 'known-backdrop'
+  | 'local-text-backing'
+  | 'high-contrast';
 
 export interface ThemePaletteDefinition {
   id: ThemePaletteId;
@@ -38,6 +43,7 @@ export interface MaterialContext {
   backgroundHex?: string;
   backdropSupported?: boolean;
   hasContrastEvidence?: boolean;
+  nativeDwmAttempted?: boolean;
   highContrast?: boolean;
   forcedColors?: boolean;
 }
@@ -47,6 +53,9 @@ export interface ResolvedMaterial {
   targetTintStrength: number;
   opacity: number;
   contrastAdjusted: boolean;
+  provisionalNativeMaterial: boolean;
+  physicalGlassProven: boolean;
+  contrastBasis: ThemeContrastBasis;
   surfaceHex: string;
   compositedHex: string;
   surfaceRaisedHex: string;
@@ -338,6 +347,21 @@ export function saveTheme(
   }
 }
 
+export function subscribeThemeStorage(listener: (theme: ThemeSelection) => void): () => void {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return () => {};
+  }
+  const handler = (event: StorageEvent) => {
+    if (event.key !== THEME_STORAGE_KEY_V2 && event.key !== null) return;
+    const loaded = readTheme();
+    listener(loaded.theme);
+  };
+  window.addEventListener('storage', handler);
+  return () => {
+    window.removeEventListener('storage', handler);
+  };
+}
+
 export function isValidHex(hex: unknown): hex is string {
   return typeof hex === 'string' && HEX_PATTERN.test(hex.trim());
 }
@@ -433,6 +457,7 @@ export function resolveMaterial(
       '--theme-surface-opacity': '1',
       '--theme-app-bg': surfaceHex,
       '--theme-surface': surfaceHex,
+      '--theme-text-backing': surfaceHex,
       '--theme-surface-raised': surfaceRaisedHex,
       '--theme-surface-header': headerHex,
       '--theme-slot-bg': slotHex,
@@ -452,6 +477,9 @@ export function resolveMaterial(
       targetTintStrength,
       opacity: 1,
       contrastAdjusted: true,
+      provisionalNativeMaterial: false,
+      physicalGlassProven: false,
+      contrastBasis: 'high-contrast',
       surfaceHex,
       compositedHex: surfaceHex,
       surfaceRaisedHex,
@@ -513,6 +541,7 @@ export function resolveMaterial(
       '--theme-surface-opacity': String(opacity),
       '--theme-app-bg': backgroundHex,
       '--theme-surface': surfaceCss,
+      '--theme-text-backing': compositedHex,
       '--theme-surface-raised': surfaceRaisedHex,
       '--theme-surface-header': headerHex,
       '--theme-slot-bg': slotHex,
@@ -533,6 +562,9 @@ export function resolveMaterial(
       targetTintStrength,
       opacity,
       contrastAdjusted,
+      provisionalNativeMaterial: false,
+      physicalGlassProven: false,
+      contrastBasis: 'known-backdrop',
       surfaceHex: mode === 'solid' ? palette.baseHex : compositedHex,
       compositedHex,
       surfaceRaisedHex,
@@ -545,6 +577,79 @@ export function resolveMaterial(
       onAccentHex,
       contrastRatio: ratio,
       reason: contrastAdjusted ? 'opacity-raised-for-contrast' : 'known-backdrop-tinted',
+      cssVars,
+    };
+  }
+
+  // Provisional native DWM tint path: HRESULT >= 0 only indicates the native
+  // attribute call did not fail. It never proves physical blur, hit-through, or
+  // contrast against an unknown wallpaper. Use an opaque local text backing so
+  // text and controls remain readable without inventing wallpaper samples.
+  if (context.nativeDwmAttempted === true) {
+    const neutralCanvas = palette.polarity === 'dark' ? DARK_NEUTRAL_CANVAS : LIGHT_NEUTRAL_CANVAS;
+    const textBackingHex = blendHex(palette.baseHex, neutralCanvas, targetTintStrength);
+    const textHex = pickReadableInk(textBackingHex);
+    const mutedTextHex = pickMutedInk(textBackingHex, textHex);
+    const isDarkSurface = relativeLuminance(textBackingHex) < 0.35;
+    const surfaceRaisedHex = isDarkSurface
+      ? blendHex('#FFFFFF', textBackingHex, 0.07)
+      : blendHex('#FFFFFF', textBackingHex, 0.45);
+    const headerHex = isDarkSurface
+      ? blendHex(palette.secondaryHex, textBackingHex, 0.32)
+      : blendHex(palette.secondaryHex, textBackingHex, 0.14);
+    const slotHex = isDarkSurface
+      ? blendHex('#FFFFFF', textBackingHex, 0.03)
+      : blendHex('#FFFFFF', textBackingHex, 0.25);
+    const borderHex = isDarkSurface
+      ? blendHex(palette.secondaryHex, '#FFFFFF', 0.35)
+      : blendHex(palette.secondaryHex, textBackingHex, 0.36);
+    const ratio = contrastRatio(textHex, textBackingHex);
+    const surfaceCss = hexToRgba(palette.baseHex, targetTintStrength);
+
+    const cssVars: Record<string, string> = {
+      '--theme-raw-base': palette.baseHex,
+      '--theme-raw-secondary': palette.secondaryHex,
+      '--theme-raw-accent': palette.accentHex,
+      '--theme-tint-strength': String(targetTintStrength),
+      '--theme-surface-opacity': String(targetTintStrength),
+      '--theme-app-bg': 'transparent',
+      '--theme-surface': surfaceCss,
+      '--theme-text-backing': textBackingHex,
+      '--theme-surface-raised': surfaceRaisedHex,
+      '--theme-surface-header': headerHex,
+      '--theme-slot-bg': slotHex,
+      '--theme-border': borderHex,
+      '--theme-border-strong': palette.secondaryHex,
+      '--theme-text': textHex,
+      '--theme-text-muted': mutedTextHex,
+      '--theme-secondary': palette.secondaryHex,
+      '--theme-on-secondary': onSecondaryHex,
+      '--theme-accent': palette.accentHex,
+      '--theme-on-accent': onAccentHex,
+      '--theme-focus-ring': palette.secondaryHex,
+      '--theme-backdrop-filter': 'none',
+    };
+
+    return {
+      mode: 'tinted',
+      targetTintStrength,
+      opacity: targetTintStrength,
+      contrastAdjusted: false,
+      provisionalNativeMaterial: true,
+      physicalGlassProven: false,
+      contrastBasis: 'local-text-backing',
+      surfaceHex: textBackingHex,
+      compositedHex: textBackingHex,
+      surfaceRaisedHex,
+      headerHex,
+      slotHex,
+      borderHex,
+      textHex,
+      mutedTextHex,
+      onSecondaryHex,
+      onAccentHex,
+      contrastRatio: ratio,
+      reason: 'provisional-native-dwm-tint',
       cssVars,
     };
   }
@@ -577,6 +682,7 @@ export function resolveMaterial(
     '--theme-surface-opacity': '1',
     '--theme-app-bg': isDarkSurface ? blendHex('#000000', surfaceHex, 0.28) : blendHex('#FFFFFF', surfaceHex, 0.22),
     '--theme-surface': surfaceHex,
+    '--theme-text-backing': surfaceHex,
     '--theme-surface-raised': surfaceRaisedHex,
     '--theme-surface-header': headerHex,
     '--theme-slot-bg': slotHex,
@@ -597,6 +703,9 @@ export function resolveMaterial(
     targetTintStrength,
     opacity: 1,
     contrastAdjusted: false,
+    provisionalNativeMaterial: false,
+    physicalGlassProven: false,
+    contrastBasis: 'solid-surface',
     surfaceHex,
     compositedHex: surfaceHex,
     surfaceRaisedHex,

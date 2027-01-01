@@ -239,4 +239,88 @@ describe('theme contract', () => {
       );
     }
   });
+
+  it('uses provisional native tint with opaque local text backing for all 5 palettes x 2 tints without claiming physical glass proof', () => {
+    for (const palette of THEME_PALETTES) {
+      for (const tint of THEME_TINTS) {
+        const expectedStrength = THEME_TINT_STRENGTH[tint];
+        const provisional = resolveMaterial(
+          { paletteId: palette.id, tint },
+          {
+            backdropSupported: true,
+            hasContrastEvidence: false,
+            nativeDwmAttempted: true,
+          },
+        );
+
+        expect(provisional.mode).toBe('tinted');
+        expect(provisional.reason).toBe('provisional-native-dwm-tint');
+        expect(provisional.provisionalNativeMaterial).toBe(true);
+        expect(provisional.physicalGlassProven).toBe(false);
+        expect(provisional.contrastBasis).toBe('local-text-backing');
+        expect(provisional.targetTintStrength).toBe(expectedStrength);
+        expect(provisional.opacity).toBe(expectedStrength);
+        expect(provisional.cssVars['--theme-raw-base']).toBe(palette.baseHex);
+        expect(provisional.cssVars['--theme-app-bg']).toBe('transparent');
+        expect(provisional.cssVars['--theme-surface']).toMatch(/^rgba\(\d+, \d+, \d+, /);
+        expect(provisional.cssVars['--theme-text-backing']).toMatch(/^#[0-9A-F]{6}$/);
+        expect(provisional.cssVars['--theme-backdrop-filter']).toBe('none');
+        expect(
+          contrastRatio(provisional.textHex, provisional.cssVars['--theme-text-backing']),
+        ).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrastRatio(provisional.mutedTextHex, provisional.cssVars['--theme-text-backing']),
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it('keeps solid fallback when native DWM status is absent or false and overrides tint in high-contrast/forced-colors', () => {
+    for (const paletteId of THEME_PALETTE_IDS) {
+      for (const tint of THEME_TINTS) {
+        const fallback = resolveMaterial(
+          { paletteId, tint },
+          { backdropSupported: false, hasContrastEvidence: false, nativeDwmAttempted: false },
+        );
+        expect(fallback.mode).toBe('solid');
+        expect(fallback.opacity).toBe(1);
+        expect(fallback.provisionalNativeMaterial).toBe(false);
+        expect(fallback.physicalGlassProven).toBe(false);
+        expect(fallback.contrastBasis).toBe('solid-surface');
+        expect(fallback.contrastRatio).toBeGreaterThanOrEqual(4.5);
+
+        const hc = resolveMaterial(
+          { paletteId, tint },
+          {
+            backdropSupported: true,
+            hasContrastEvidence: false,
+            nativeDwmAttempted: true,
+            highContrast: true,
+          },
+        );
+        expect(hc.mode).toBe('high-contrast');
+        expect(hc.opacity).toBe(1);
+        expect(hc.provisionalNativeMaterial).toBe(false);
+        expect(hc.physicalGlassProven).toBe(false);
+        expect(hc.contrastBasis).toBe('high-contrast');
+        expect(hc.contrastRatio).toBeGreaterThanOrEqual(7);
+
+        const forced = resolveMaterial(
+          { paletteId, tint },
+          {
+            backdropSupported: true,
+            hasContrastEvidence: false,
+            nativeDwmAttempted: true,
+            forcedColors: true,
+          },
+        );
+        expect(forced.mode).toBe('high-contrast');
+        expect(forced.opacity).toBe(1);
+        expect(forced.provisionalNativeMaterial).toBe(false);
+        expect(forced.physicalGlassProven).toBe(false);
+        expect(forced.contrastBasis).toBe('high-contrast');
+        expect(forced.contrastRatio).toBeGreaterThanOrEqual(7);
+      }
+    }
+  });
 });

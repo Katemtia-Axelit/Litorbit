@@ -1,4 +1,6 @@
 export type SceneId = 'scene-1' | 'scene-2';
+export type ComponentWindowLabel = 'dock' | 'timer' | 'mal' | 'comm-rail';
+export type DesktopSurfaceId = 'config' | ComponentWindowLabel;
 export type ItemSize = '1x1' | '2x1' | '2x2';
 export type ItemKind = 'folder' | 'widget' | 'shortcut';
 export type ContainerId = SceneId | 'dock' | `folder:${string}`;

@@ -2,12 +2,14 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Manager, RunEvent, State};
+use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 mod communication;
+mod desktop_host;
 
 const STATE_FILE_NAME: &str = "litorbit-m0-state.json";
 const DEFAULT_SHORTCUT: &str = "Ctrl+Alt+Space";
@@ -987,6 +989,7 @@ async fn run_hotkey_self_probe(
 pub fn run() {
     let app = tauri::Builder::default()
         .manage(AppRuntimeState::default())
+        .manage(desktop_host::DesktopHostState::default())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| {
@@ -1007,6 +1010,59 @@ pub fn run() {
             }
             Ok(())
         })
+        .on_window_event(|window, event| {
+            let label = window.label();
+            let app = window.app_handle();
+            let host_state = app.state::<desktop_host::DesktopHostState>();
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    if label == "main" {
+                        host_state.exiting.store(true, Ordering::Release);
+                        desktop_host::close_all_components(app);
+                        let _ = app.global_shortcut().unregister_all();
+                    } else if desktop_host::COMPONENT_LABELS.contains(&label) {
+                        if !host_state.exiting.load(Ordering::Acquire) {
+                            api.prevent_close();
+                            let _ = window.hide();
+                            let mut guard =
+                                host_state.store.lock().expect("desktop_host store poisoned");
+                            guard.visible_by_label.insert(label.to_string(), false);
+                        }
+                    }
+                }
+                WindowEvent::Focused(false) => {
+                    if desktop_host::COMPONENT_LABELS.contains(&label)
+                        && !host_state.exiting.load(Ordering::Acquire)
+                    {
+                        let enabled = host_state
+                            .store
+                            .lock()
+                            .expect("desktop_host store poisoned")
+                            .desktop_mode_enabled;
+                        if enabled {
+                            desktop_host::apply_desktop_layer_internal(app, &host_state.store);
+                        }
+                    }
+                }
+                WindowEvent::Moved(_) => {
+                    if desktop_host::COMPONENT_LABELS.contains(&label)
+                        && !host_state.exiting.load(Ordering::Acquire)
+                    {
+                        if let Some(win) = app.get_webview_window(label) {
+                            desktop_host::apply_clamped_component_bounds(
+                                &win,
+                                label,
+                                None,
+                                None,
+                                None,
+                                None,
+                            );
+                        }
+                    }
+                }
+                _ => {}
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             load_workspace_state,
             save_workspace_state,
@@ -1014,13 +1070,26 @@ pub fn run() {
             get_hotkey_diagnostics,
             set_global_hotkey,
             run_hotkey_self_probe,
-            communication::read_communication_snapshot
+            communication::read_communication_snapshot,
+            desktop_host::get_desktop_host_diagnostics,
+            desktop_host::set_desktop_mode,
+            desktop_host::set_component_visibility,
+            desktop_host::reapply_desktop_layer,
+            desktop_host::start_component_drag,
+            desktop_host::clamp_component_window,
+            desktop_host::show_config_window,
+            desktop_host::get_shared_desktop_state,
+            desktop_host::broadcast_shared_state,
+            desktop_host::exit_application
         ])
         .build(tauri::generate_context!())
         .expect("error while building Litorbit M0 tauri application");
 
     app.run(|app_handle, event| {
         if let RunEvent::Exit = event {
+            let host_state = app_handle.state::<desktop_host::DesktopHostState>();
+            host_state.exiting.store(true, Ordering::Release);
+            desktop_host::close_all_components(app_handle);
             let _ = app_handle.global_shortcut().unregister_all();
         }
     });

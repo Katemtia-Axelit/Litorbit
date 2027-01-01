@@ -139,6 +139,12 @@ body {
   border-color: var(--theme-border-strong);
 }
 
+.wb-btn.is-active {
+  background: var(--theme-secondary);
+  color: var(--theme-on-secondary);
+  border-color: var(--theme-border-strong);
+}
+
 .wb-btn.is-danger {
   background: var(--theme-accent);
   color: var(--theme-on-accent);

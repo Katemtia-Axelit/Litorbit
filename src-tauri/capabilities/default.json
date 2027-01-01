@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Minimal capability for Litorbit M0 workbench (shortcuts and window control stay in Rust)",
-  "windows": ["main"],
+  "description": "Minimal capability for Litorbit workbench and bounded component surfaces (window and shortcut control stay in Rust)",
+  "windows": ["main", "dock", "timer", "mal", "comm-rail"],
   "permissions": [
     "core:default"
   ]
