@@ -1,0 +1,101 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Litorbit Desktop POC",
+  "version": "0.1.0",
+  "identifier": "com.litorbit.desktop.poc",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "clock",
+        "title": "Litorbit POC Clock",
+        "url": "index.html?component=clock",
+        "width": 272,
+        "height": 148,
+        "minWidth": 220,
+        "minHeight": 124,
+        "maxWidth": 460,
+        "maxHeight": 420,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": false,
+        "skipTaskbar": true,
+        "focus": false,
+        "visible": false
+      },
+      {
+        "label": "mal",
+        "title": "Litorbit POC MAL",
+        "url": "index.html?component=mal",
+        "width": 272,
+        "height": 228,
+        "minWidth": 240,
+        "minHeight": 150,
+        "maxWidth": 420,
+        "maxHeight": 340,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": false,
+        "skipTaskbar": true,
+        "focus": false,
+        "visible": false
+      },
+      {
+        "label": "folder",
+        "title": "Litorbit POC Folder",
+        "url": "index.html?component=folder",
+        "width": 328,
+        "height": 268,
+        "minWidth": 240,
+        "minHeight": 180,
+        "maxWidth": 640,
+        "maxHeight": 520,
+        "resizable": true,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": false,
+        "skipTaskbar": true,
+        "focus": false,
+        "visible": false
+      },
+      {
+        "label": "dock",
+        "title": "Litorbit POC Dock",
+        "url": "index.html?component=dock",
+        "width": 476,
+        "height": 72,
+        "minWidth": 360,
+        "minHeight": 64,
+        "maxWidth": 720,
+        "maxHeight": 104,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": false,
+        "skipTaskbar": true,
+        "focus": false,
+        "visible": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": false,
+    "targets": "all",
+    "icon": [
+      "../../src-tauri/icons/icon.png",
+      "../../src-tauri/icons/icon.ico"
+    ]
+  }
+}

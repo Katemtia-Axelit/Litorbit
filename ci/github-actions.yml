@@ -1,0 +1,49 @@
+# Public release source template.
+# During release packaging, the controller copies this file to .github/workflows/ci.yml.
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-ci:
+    name: Windows CI
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Typecheck frontend
+        run: npm run typecheck
+
+      - name: Run frontend and integration tests
+        run: npm test
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Test desktop-poc Rust crate (locked)
+        run: cargo test --locked --manifest-path desktop-poc/src-tauri/Cargo.toml
+
+      # Root src-tauri does not yet have a Cargo.lock; intentionally not locked.
+      - name: Test root src-tauri Rust crate (unlocked)
+        run: cargo test --manifest-path src-tauri/Cargo.toml
