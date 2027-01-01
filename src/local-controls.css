@@ -1,0 +1,531 @@
+/* Local controls styling for L01 floating compact Dock and L04 FocusTimer widget.
+ * Inherits existing theme CSS variables without modifying global theme or App.css.
+ */
+
+/* --- L01: Bottom Floating Compact Icon Dock --- */
+
+.lc-dock-shell {
+  flex-shrink: 0;
+  position: relative;
+  z-index: 30;
+  align-self: center;
+  width: fit-content;
+  max-width: min(100%, 760px);
+  margin: 0 auto 2px;
+  padding: 6px 10px;
+  border-radius: 14px;
+  background: var(--theme-surface);
+  backdrop-filter: var(--theme-backdrop-filter);
+  border: 1px solid var(--theme-border);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lc-dock-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(46px, 1fr));
+  grid-template-rows: 46px;
+  gap: 6px;
+  align-items: center;
+  position: relative;
+}
+
+.lc-dock-slot {
+  min-width: 46px;
+  min-height: 46px;
+  height: 46px;
+  padding: 2px;
+  border-radius: 10px;
+  border: 1px dashed var(--theme-border);
+  background: var(--theme-slot-bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lc-dock-slot.is-occupied {
+  border-style: solid;
+  border-color: transparent;
+  background: transparent;
+  padding: 0;
+}
+
+.lc-dock-slot.is-drop-hover {
+  border-style: dashed;
+  border-color: var(--theme-secondary);
+}
+
+.lc-dock-slot.is-drop-invalid {
+  border-style: dashed;
+  border-color: var(--theme-accent);
+}
+
+.lc-dock-empty-label {
+  font-size: 10px;
+  color: var(--theme-text-muted);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.lc-dock-item {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--theme-surface-raised);
+  border: 1px solid var(--theme-border);
+  color: var(--theme-text);
+  cursor: grab;
+  user-select: none;
+}
+
+.lc-dock-item.size-2x1 {
+  padding: 0 8px;
+}
+
+.lc-dock-item.is-dragging {
+  opacity: 0.45;
+}
+
+.lc-dock-item.is-offline {
+  border-color: var(--theme-accent);
+  border-width: 2px;
+}
+
+.lc-dock-icon-btn {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.lc-dock-icon-btn:focus-visible,
+.lc-dock-popover button:focus-visible,
+.lc-timer-btn:focus-visible,
+.lc-timer-toggle:focus-visible,
+.lc-task-input:focus-visible,
+.lc-task-checkbox:focus-visible,
+.lc-task-remove:focus-visible {
+  outline: 2px solid var(--theme-focus-ring);
+  outline-offset: 2px;
+}
+
+.lc-dock-icon-btn[aria-expanded='true'] {
+  background: var(--theme-surface-header);
+}
+
+.lc-dock-icon-svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.lc-dock-inline-label {
+  font-size: 11px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 72px;
+}
+
+.lc-dock-running-dot {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--theme-secondary);
+  pointer-events: none;
+}
+
+.lc-dock-popover {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  min-width: 208px;
+  max-width: 260px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--theme-surface-raised);
+  border: 1px solid var(--theme-border-strong);
+  color: var(--theme-text);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lc-dock-popover-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lc-dock-popover-title {
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lc-dock-popover-state {
+  font-size: 11px;
+  color: var(--theme-text-muted);
+  margin: 0;
+}
+
+.lc-dock-popover-state.is-offline {
+  color: var(--theme-accent);
+  font-weight: 600;
+}
+
+.lc-dock-popover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.lc-dock-popover-note {
+  margin: 0;
+  font-size: 11px;
+  color: var(--theme-text-muted);
+}
+
+/* --- L04: Focus Timer & Local Tasks --- */
+
+.wb-folder-drawer:has(.is-focus-timer) {
+  grid-template-rows: repeat(4, max-content);
+}
+
+.wb-widget.is-focus-timer {
+  height: auto;
+  min-height: max-content;
+  overflow: visible;
+}
+
+.wb-widget.is-focus-timer .wb-card-header {
+  flex-shrink: 0;
+  border-radius: 7px 7px 0 0;
+}
+
+.wb-widget.is-focus-timer .wb-card-body {
+  flex: 1 0 auto;
+  min-height: max-content;
+  min-width: 0;
+  padding: 6px 8px;
+}
+
+.wb-widget.is-focus-timer .lc-timer {
+  gap: 6px;
+}
+
+.wb-widget.is-focus-timer .lc-timer.is-compact .lc-timer-head {
+  gap: 4px;
+}
+
+.wb-widget.is-focus-timer .lc-timer.is-compact .lc-timer-meta {
+  gap: 4px;
+}
+
+.wb-widget.is-focus-timer .lc-timer-ring-wrap {
+  width: 62px;
+  height: 62px;
+}
+
+.wb-widget.is-focus-timer .lc-timer.is-compact .lc-timer-ring-wrap {
+  width: 56px;
+  height: 56px;
+}
+
+.lc-timer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lc-timer-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.lc-timer.is-compact .lc-timer-head {
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.lc-timer-ring-wrap {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lc-timer.is-compact .lc-timer-ring-wrap {
+  width: 60px;
+  height: 60px;
+}
+
+.lc-timer-ring {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.lc-timer-ring-track {
+  fill: none;
+  stroke: var(--theme-slot-bg);
+  stroke-width: 5;
+}
+
+.lc-timer-ring-progress {
+  fill: none;
+  stroke: var(--theme-secondary);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.lc-timer-ring-progress.is-completed {
+  stroke: var(--theme-border-strong);
+}
+
+.lc-timer-readout {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--theme-text);
+  line-height: 1.1;
+}
+
+.lc-timer.is-compact .lc-timer-readout {
+  font-size: 12px;
+}
+
+.lc-timer-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.lc-timer.is-compact .lc-timer-meta {
+  width: 100%;
+  align-items: center;
+}
+
+.lc-timer-status-line {
+  font-size: 11px;
+  color: var(--theme-text-muted);
+}
+
+.lc-timer-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.lc-timer.is-compact .lc-timer-controls {
+  justify-content: center;
+}
+
+.lc-timer-btn,
+.lc-timer-toggle {
+  background: var(--theme-surface-raised);
+  color: var(--theme-text);
+  border: 1px solid var(--theme-border);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.lc-timer-btn.is-primary {
+  background: var(--theme-secondary);
+  color: var(--theme-on-secondary);
+  border-color: var(--theme-border-strong);
+}
+
+.lc-timer-error {
+  margin: 0;
+  padding: 4px 6px;
+  font-size: 11px;
+  color: var(--theme-text);
+  border-left: 3px solid var(--theme-accent);
+  background: var(--theme-surface);
+}
+
+.lc-timer-tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--theme-border);
+  padding-top: 6px;
+}
+
+.lc-task-form {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.lc-task-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  font-size: 11px;
+  border-radius: 6px;
+  border: 1px solid var(--theme-border);
+  background: var(--theme-surface);
+  color: var(--theme-text);
+}
+
+.lc-task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.lc-task-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px;
+  border-radius: 5px;
+  background: var(--theme-slot-bg);
+  font-size: 11px;
+}
+
+.lc-task-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.lc-task-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lc-task-item.is-done .lc-task-title {
+  text-decoration: line-through;
+  color: var(--theme-text-muted);
+}
+
+.lc-task-checkbox {
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.lc-task-remove {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--theme-text-muted);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.lc-task-remove:hover {
+  border-color: var(--theme-border);
+  color: var(--theme-text);
+}
+
+.lc-timer-cmd-sep {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  border-top: 1px solid var(--theme-border);
+  padding-top: 6px;
+}
+
+.lc-timer-cmd-label {
+  font-size: 10px;
+  color: var(--theme-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .lc-dock-shell {
+    max-width: 100%;
+    padding: 4px 6px;
+  }
+
+  .lc-dock-grid {
+    overflow-x: auto;
+    gap: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lc-dock-shell,
+  .lc-dock-shell *,
+  .lc-timer,
+  .lc-timer * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  .lc-dock-shell,
+  .lc-dock-item,
+  .lc-dock-popover,
+  .lc-timer-btn,
+  .lc-timer-toggle,
+  .lc-task-input {
+    border-width: 2px;
+  }
+
+  .lc-dock-running-dot {
+    border: 1px solid var(--theme-text);
+  }
+}
